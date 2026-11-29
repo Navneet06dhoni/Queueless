@@ -37,27 +37,43 @@ jobs:
         run: |
           echo "Waiting for Gateway on port 8080..."
           for attempt in $(seq 1 60); do
-            if curl -s http://localhost:8080/healthz | grep -q "ok"; then
-              echo "✅ Gateway is healthy on attempt $attempt!"
+            if curl -s http://localhost:8080/healthz | grep -q "ok" && curl -s http://localhost:8080/api/health | grep -q "ok"; then
+              echo "✅ Gateway and Core API are healthy on attempt $attempt!"
               break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "❌ Stack failed to become ready within 120s"
+              docker compose ps
+              exit 1
             fi
             sleep 2
           done
+
+      - name: Seed Database
+        run: docker compose --profile seed run --rm seed
 
       - name: Create Proof Directory
         run: mkdir -p proof
 
       - name: Run Gateway Smoke Tests
-        run: npm run test:gateway | tee proof/gateway-smoke-ci.txt
+        run: |
+          set -o pipefail
+          npm run test:gateway | tee proof/gateway-smoke-ci.txt
 
       - name: Run E2E Queue Tests
-        run: npm run e2e:queue | tee proof/e2e-queue-ci.txt
+        run: |
+          set -o pipefail
+          npm run e2e:queue | tee proof/e2e-queue-ci.txt
 
       - name: Run E2E Notification Tests
-        run: npm run e2e:notification | tee proof/e2e-notification-ci.txt
+        run: |
+          set -o pipefail
+          npm run e2e:notification | tee proof/e2e-notification-ci.txt
 
       - name: Run Three-Way Outage & Resilience Demo
-        run: npm run demo:queue-outage | tee proof/demo-queue-outage-ci.txt
+        run: |
+          set -o pipefail
+          npm run demo:queue-outage | tee proof/demo-queue-outage-ci.txt
 
       - name: Upload Verification Artifacts
         if: always()
